@@ -4,6 +4,8 @@
 //@category Simos18
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.Address;
+import ghidra.program.model.address.AddressRange;
+import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.lang.Register;
 import ghidra.program.model.mem.Memory;
 import ghidra.program.model.mem.MemoryBlock;
@@ -27,10 +29,14 @@ public class Simos181Setup extends GhidraScript {
         b.setPermissions(true, false, exec);
     }
 
+    // Crea solo le parti mancanti: il processore tc176x definisce gia' alcuni blocchi.
     private void ram(String n, long at, long size, boolean vol) throws Exception {
-        MemoryBlock b = mem.createUninitializedBlock(n, toAddr(at), size, false);
-        b.setPermissions(true, true, false);
-        b.setVolatile(vol);
+        AddressSet missing = new AddressSet(toAddr(at), toAddr(at + size - 1)).subtract(mem);
+        for (AddressRange r : missing) {
+            MemoryBlock b = mem.createUninitializedBlock(n, r.getMinAddress(), r.getLength(), false);
+            b.setPermissions(true, true, false);
+            b.setVolatile(vol);
+        }
     }
 
     private void reg(String n, long value) throws Exception {
@@ -49,9 +55,9 @@ public class Simos181Setup extends GhidraScript {
     @Override
     public void run() throws Exception {
         mem = currentProgram.getMemory();
-        MemoryBlock[] blocks = mem.getBlocks();
-        if (blocks.length != 1 || blocks[0].getStart().getOffset() != 0x80000000L ||
-            blocks[0].getSize() != 0x400000L) {
+        MemoryBlock flash = mem.getBlock(toAddr(0x80000000L));
+        if (flash == null || flash.getStart().getOffset() != 0x80000000L ||
+            flash.getSize() != 0x400000L) {
             printerr("Serve il dump da 4 MB appena importato, un solo blocco a base 0x80000000");
             return;
         }
@@ -79,6 +85,7 @@ public class Simos181Setup extends GhidraScript {
 
         ram("PSPR", 0xC0000000L, 0x8000L, false);
         ram("DSPR", 0xD0000000L, 0x20000L, false);
+        mem.getBlock(toAddr(0xD0000000L)).setVolatile(false);
         ram("SFR", 0xF0000000L, 0x100000L, true);
 
         // Valori letti dal codice di avvio dell'ASW (0x808F0DE0)
